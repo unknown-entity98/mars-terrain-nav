@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.env
+data/*
+!data/README.md
+checkpoints/
+*.pt
+*.pth
