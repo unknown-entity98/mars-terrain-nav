@@ -35,3 +35,7 @@ pip install -r requirements.txt
 ```
 
 More here as the steps land.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). The AI4Mars dataset has its own terms and is not covered by this licence.
