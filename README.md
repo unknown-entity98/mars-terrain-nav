@@ -2,7 +2,7 @@
 
 **Terrain-aware rover navigation on real Mars imagery, built in public.**
 
-A from-scratch pipeline that takes raw Mars rover camera images, classifies terrain, builds a traversal cost map, and plans a safe path — using the same kind of data NASA's rovers actually produce.
+A from-scratch pipeline for raw Mars rover camera images. Terrain segmentation works today; the traversal cost map and the path planner are the next steps. It uses the same kind of data NASA's rovers actually produce.
 
 > Every claim here comes with a number or a script you can run.
 
@@ -14,13 +14,13 @@ A from-scratch pipeline that takes raw Mars rover camera images, classifies terr
 camera image
      │
      ▼
-terrain segmentation          ← FCN-ResNet50, trained on AI4Mars
+terrain segmentation          ← FCN-ResNet50, trained on AI4Mars (done)
      │
      ▼
-traversal cost map            ← class → cost lookup (soil cheap, big rock blocked)
+traversal cost map            ← (next) class → cost lookup (soil cheap, big rock blocked)
      │
      ▼
-A* path planner               ← shortest safe path on the cost grid
+A* path planner               ← (next) shortest safe path on the cost grid
      │
      ▼
 (planned) ROS 2 node          ← wraps the above for a real or simulated rover
@@ -30,10 +30,19 @@ A* path planner               ← shortest safe path on the cost grid
 
 ## Results
 
-### Terrain Segmentation — FCN-ResNet50, 5 epochs on AI4Mars MSL navcam
+### Terrain segmentation, first run: FCN-ResNet50, 5 epochs on AI4Mars MSL Navcam
 
-Evaluated on the **min2 gold test set** (322 images, 100% expert agreement).
-Best checkpoint: epoch 3.
+Evaluated on the **min2 gold test set** (expert labels, 100% agreement among at least two labellers), at 512×512.
+
+| Epoch | avg loss | test mIoU |
+|-------|----------|-----------|
+| 1 | 0.390 | 0.640 |
+| 2 | 0.240 | 0.642 |
+| 3 | 0.195 | 0.692 |
+| 4 | 0.169 | 0.665 |
+| 5 | 0.155 | **0.669** |
+
+Per-class IoU at epoch 3:
 
 | Class | IoU |
 |-------|-----|
@@ -41,29 +50,27 @@ Best checkpoint: epoch 3.
 | bedrock | 0.857 |
 | sand | 0.926 |
 | big rock | 0.037 |
-| **mean IoU** | **0.692** |
 
-| Epoch | avg loss | mIoU |
-|-------|----------|------|
-| 1 | 0.390 | 0.640 |
-| 2 | 0.240 | 0.642 |
-| 3 | 0.195 | **0.692** |
-| 4 | 0.169 | 0.665 |
-| 5 | 0.155 | 0.669 |
+**Read this with care.** In this run the test set was scored every epoch, so picking epoch 3 (0.692) would be choosing on the test set. The fair number from this run is the fixed-schedule final epoch, **0.669**. `scripts/train.py` now holds out a validation split, picks the epoch there, and scores the test sets once; the table will be replaced with that run.
 
-**What works:** soil, bedrock, and sand all exceed IoU 0.85 by epoch 3. The pretrained ResNet backbone transfers well from ImageNet to grayscale Mars imagery when the single channel is repeated to 3.
+**What works:** soil, bedrock and sand are all above 0.85 IoU at epoch 3.
 
-**What doesn't (yet):** big rock IoU peaks at 0.052. It makes up only 0.9% of labelled pixels — the model mostly ignores it even with median-frequency class weighting. Next run will try focal loss or sequence-aware oversampling of big-rock frames.
+**What doesn't (yet):** big rock is at 0.037. It is only 0.9% of labelled training pixels, and the model mostly ignores it even with median-frequency class weighting. For a rover, that is the class that matters most, so it is the next thing to fix (focal loss, oversampling big-rock frames).
+
+**Known limits of this run:**
+- Inputs were not normalised with the ImageNet statistics the pretrained weights expect (fixed in `src/model.py` for the next run).
+- Scored on masks resized to 512×512 with nearest-neighbour, not at native resolution, so numbers are not directly comparable with the AI4Mars paper (which reports pixel accuracy, not IoU).
+- No floor yet: `scripts/floor_baseline.py` scores "predict bedrock everywhere", the number any model has to beat.
 
 ---
 
 ## Sample data
 
-Five MSL Navcam images with their crowd-labelled terrain masks (brown = soil, grey = bedrock, yellow = sand, dark red = big rock, black = unlabeled):
+MSL Navcam images with their crowd-labelled terrain masks (brown = soil, grey = bedrock, yellow = sand, dark red = big rock, black = unlabelled):
 
 ![Sample image/mask pairs](scripts/sample_pairs.png)
 
-The sky region is left unlabeled (255) in every mask — labels only cover traversable terrain.
+Sky, the rover's own body and distant terrain are left unlabelled (255); labels cover nearby ground only.
 
 ---
 
@@ -83,7 +90,8 @@ Severe imbalance on big rock — addressed with median-frequency class weighting
 ## Status
 
 - [x] 1a. Data loader — `list_pairs`, `load_pair`, train + gold test splits
-- [x] 1b. Terrain segmentation baseline — FCN-ResNet50, **mIoU 0.692** on min2 test
+- [x] 1b. Terrain segmentation baseline: FCN-ResNet50, **mIoU 0.669** on min2 test (final epoch of the first run)
+- [ ] 1c. Re-run with validation-based epoch choice, floor baseline, prediction figure
 - [ ] 2. Segmentation → traversal cost map
 - [ ] 3. A* planner on the cost map (path cost, failure cases)
 - [ ] 4. ROS 2 wrapper + simulation demo
@@ -95,14 +103,20 @@ Severe imbalance on big rock — addressed with median-frequency class weighting
 
 ```
 src/
-  data.py       list_pairs(), load_pair(), CLASSES, UNLABELED
+  data.py       list_pairs(), load_pair(), CLASSES, UNLABELED, DATA_ROOT
   dataset.py    MarsDataset (PyTorch Dataset, resizes to 512×512)
+  metrics.py    confusion matrix, per-class IoU, mean IoU, pixel accuracy
   model.py      FCN-ResNet50 with 4-class head; forward() handles grayscale input
 scripts/
-  train.py           training loop — loss, IoU, checkpoints
-  visualise_pairs.py plot 5 image/mask pairs
+  train.py           training loop: validation split, epoch chosen on val, test scored once
+  floor_baseline.py  "predict bedrock everywhere" floor on the gold test sets
+  predict_figure.py  image | label | prediction figure from a checkpoint
+  visualise_pairs.py plot 5 image/mask pairs that contain at least two classes
 tests/
-  test_data.py  loader tests (pairs not empty, shapes match, mask values valid)
+  test_data.py     loader tests (skip when the dataset is absent)
+  test_metrics.py  IoU on hand-worked examples (no data needed)
+  test_model.py    model output shapes (no data needed)
+results/           JSON written by train.py
 devlog/         short daily notes — what ran, the number, what broke
 checkpoints/    saved model weights (not committed — large files)
 ```
@@ -115,18 +129,20 @@ checkpoints/    saved model weights (not committed — large files)
 pip install -r requirements.txt
 
 # download AI4Mars from https://zenodo.org/records/15995036
-# unpack to data/ai4mars-dataset-merged-0.6/
+# unpack to data/ai4mars-dataset-merged-0.6/  (or set AI4MARS_ROOT to where it is)
 
+pytest tests/                         # data tests skip if the dataset isn't there
 python scripts/visualise_pairs.py     # sanity check: 5 image/mask pairs
-pytest tests/                         # all tests should pass
-python scripts/train.py               # train; checkpoints saved per epoch
+python scripts/floor_baseline.py      # the floor: predict bedrock everywhere
+python scripts/train.py               # train; picks the epoch on val, writes results/
+python scripts/predict_figure.py checkpoints/epoch03.pt   # prediction figure
 ```
 
 ---
 
 ## Data
 
-[AI4Mars](https://zenodo.org/records/15995036) (NASA JPL): crowd-labelled Mars rover images for terrain classification. Not committed to this repo (large + separate licence).
+[AI4Mars](https://zenodo.org/records/15995036) (NASA JPL): crowd-labelled Mars rover images for terrain classification, licensed CC BY 4.0 on Zenodo. Not committed to this repo (about 16 GB).
 
 **Attribution:** Swan et al., "AI4MARS: A Dataset for Terrain-Aware Autonomous Driving on Mars", CVPR Workshops 2021.
 
@@ -151,4 +167,4 @@ Short daily notes in [`devlog/`](devlog/): what I tried, the result (a number), 
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The AI4Mars dataset has its own terms and is not covered by this licence.
+MIT. See [LICENSE](LICENSE). The AI4Mars dataset is CC BY 4.0 and is not covered by this licence.

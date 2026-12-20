@@ -7,9 +7,7 @@ import matplotlib.patches as mpatches
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from src.data import list_pairs, load_pair, CLASSES, UNLABELED
-
-DATA_ROOT = "data/ai4mars-dataset-merged-0.6"
+from src.data import DATA_ROOT, list_pairs, load_pair, CLASSES, UNLABELED
 
 # one distinct colour per class
 COLOURS = {
@@ -27,7 +25,19 @@ def mask_to_rgb(mask: np.ndarray) -> np.ndarray:
     return rgb
 
 
-pairs = list_pairs(DATA_ROOT)
+def has_two_classes(pair) -> bool:
+    """Skip blank or single-class masks: they show nothing about the task."""
+    present = set(np.unique(load_pair(*pair)[1])) - {UNLABELED}
+    return len(present) >= 2
+
+
+pairs = []
+for pair in list_pairs(DATA_ROOT):
+    if has_two_classes(pair):
+        pairs.append(pair)
+    if len(pairs) == 5:
+        break
+
 fig, axes = plt.subplots(5, 2, figsize=(10, 20))
 
 for i in range(5):
@@ -41,7 +51,8 @@ for i in range(5):
     axes[i, 1].axis("off")
 
 legend = [mpatches.Patch(color=COLOURS[k], label=v) for k, v in CLASSES.items()]
-fig.legend(handles=legend, loc="lower center", ncol=4, fontsize=9)
+legend.append(mpatches.Patch(color=(0, 0, 0), label="unlabelled"))
+fig.legend(handles=legend, loc="lower center", ncol=5, fontsize=9)
 plt.tight_layout(rect=[0, 0.03, 1, 1])
 plt.savefig("scripts/sample_pairs.png", dpi=120)
 print("saved scripts/sample_pairs.png")
