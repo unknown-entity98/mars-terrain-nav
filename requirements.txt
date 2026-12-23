@@ -6,3 +6,5 @@ torchvision
 pytest
 onnx
 onnxruntime
+ultralytics  # AGPL-3.0; only for the YOLO big-rock scripts
+opencv-python

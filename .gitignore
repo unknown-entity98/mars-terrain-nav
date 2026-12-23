@@ -10,3 +10,5 @@ checkpoints/
 *.pth
 cache/
 results/*.pt
+yolo_rocks/
+runs/
