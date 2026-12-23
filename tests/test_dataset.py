@@ -72,3 +72,17 @@ def test_dice_loss_small_when_right_large_when_wrong():
         good[0, k, r, c] = 10.0
     bad = good.roll(1, dims=1)
     assert dice_loss(good, target) < 0.4 < dice_loss(bad, target)
+
+
+def test_distill_loss_zero_when_matching_and_pulls_student_toward_teacher():
+    import torch
+    from src.losses import distill_loss
+    torch.manual_seed(0)
+    teacher = torch.randn(2, 4, 8, 8)
+    assert distill_loss(teacher.clone(), teacher).item() < 1e-6
+    student = torch.zeros(2, 4, 8, 8, requires_grad=True)
+    before = distill_loss(student, teacher)
+    before.backward()
+    with torch.no_grad():
+        after = distill_loss(student - 1.0 * student.grad, teacher)
+    assert before.item() > 0 and after.item() < before.item()
