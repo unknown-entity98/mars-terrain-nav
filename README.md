@@ -76,6 +76,7 @@ Each run changes one thing from the one before, is chosen on validation, and is 
 | oversample | draw big-rock images more often | `... --name oversample --mode crop --augment --epochs 20 --cosine --oversample-rock` |
 | softer | gentler class weights + Dice loss | `... --name softer --mode crop --augment --epochs 20 --cosine --weights sqrt --dice` |
 | mobilenet | 11M-parameter model instead of 33M | `... --name mobilenet --mode crop --augment --epochs 20 --cosine --model deeplabv3_mobilenet` |
+| distilled | the 11M model also learns from the best 33M crop run's predictions, unlabelled pixels included | `... --name distilled --mode crop --augment --epochs 20 --cosine --model deeplabv3_mobilenet --teacher checkpoints/<best crop run>/epochNN.pt` |
 
 Results go here as they come in, including the ones that don't help.
 

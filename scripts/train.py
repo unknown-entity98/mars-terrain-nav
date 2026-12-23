@@ -12,6 +12,11 @@ Defaults reproduce the clean baseline. Turn on one change at a time:
     python scripts/train.py --name oversample --mode crop --augment --epochs 20 --cosine --oversample-rock
     python scripts/train.py --name softer    --mode crop --augment --epochs 20 --cosine --weights sqrt --dice
     python scripts/train.py --name mobilenet --mode crop --augment --epochs 20 --cosine --model deeplabv3_mobilenet
+
+Distillation: a trained big model teaches the small one. Train the teacher in the same --mode first.
+
+    python scripts/train.py --name distilled --mode crop --augment --epochs 20 --cosine \
+        --model deeplabv3_mobilenet --teacher checkpoints/crops/epoch05.pt --teacher-model fcn_resnet50
 """
 import argparse
 import json
@@ -30,9 +35,9 @@ from torch.utils.data import DataLoader, WeightedRandomSampler
 from src.data import CLASSES, DATA_ROOT, UNLABELED, list_pairs
 from src.dataset import SIZE, MarsDataset
 from src.index import class_index
-from src.losses import dice_loss
+from src.losses import dice_loss, distill_loss
 from src.metrics import confusion, iou_per_class, mean_iou, precision_recall
-from src.model import MODELS, NUM_CLASSES, build_model, count_parameters, forward
+from src.model import MODELS, NUM_CLASSES, build_model, count_parameters, forward, load_checkpoint
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 CKPT_DIR = Path("checkpoints")
@@ -69,6 +74,12 @@ def parse_args(argv=None):
                     help="draw images containing big rock more often, and centre half their crops on it")
     ap.add_argument("--rock-share", type=float, default=0.25,
                     help="with --oversample-rock: target share of samples that contain big rock")
+    ap.add_argument("--teacher", default=None, help="checkpoint of a trained model to distil from")
+    ap.add_argument("--teacher-model", default="fcn_resnet50", choices=list(MODELS))
+    ap.add_argument("--alpha", type=float, default=0.5,
+                    help="with --teacher: weight of the distillation term; 1 - alpha goes to the labels")
+    ap.add_argument("--temperature", type=float, default=2.0,
+                    help="with --teacher: softens both models' class probabilities before comparing them")
     ap.add_argument("--val-fraction", type=float, default=0.1)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--seed", type=int, default=0)
@@ -166,6 +177,13 @@ def main(argv=None):
     weights = class_weights(args.weights)
     criterion = nn.CrossEntropyLoss(weight=None if weights is None else weights.to(DEVICE),
                                     ignore_index=UNLABELED)
+    teacher = None
+    if args.teacher:
+        teacher = load_checkpoint(args.teacher, args.teacher_model, device=DEVICE)  # eval mode, frozen
+        for p in teacher.parameters():
+            p.requires_grad_(False)
+        print(f"distilling from {args.teacher} ({args.teacher_model}, {count_parameters(teacher) / 1e6:.1f}M), "
+              f"alpha {args.alpha}, temperature {args.temperature}")
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     scheduler = (torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs * len(train_loader))
                  if args.cosine else None)
@@ -180,6 +198,10 @@ def main(argv=None):
             loss = criterion(logits, masks)
             if args.dice:
                 loss = loss + dice_loss(logits, masks)
+            if teacher is not None:
+                with torch.no_grad():
+                    teacher_logits = forward(teacher, imgs)
+                loss = (1 - args.alpha) * loss + args.alpha * distill_loss(logits, teacher_logits, args.temperature)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
