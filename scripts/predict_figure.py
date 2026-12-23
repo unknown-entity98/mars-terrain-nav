@@ -3,7 +3,9 @@
 Picks test images that contain at least MIN_CLASSES classes (so the figure shows
 more than flat soil), always including one with big rock if any exists.
 
-    python scripts/predict_figure.py checkpoints/epoch03.pt
+    python scripts/predict_figure.py checkpoints/baseline/epoch03.pt
+    python scripts/predict_figure.py checkpoints/crops/epoch05.pt --mode crop
+    python scripts/predict_figure.py checkpoints/mobilenet/epoch12.pt --mode crop --model deeplabv3_mobilenet
     python scripts/predict_figure.py <old checkpoint> --no-normalize   # checkpoints from commit c0c453c
 """
 import argparse
@@ -19,7 +21,7 @@ from PIL import Image
 
 from src.data import CLASSES, DATA_ROOT, UNLABELED, list_pairs, load_pair
 from src.dataset import SIZE
-from src.model import forward, load_checkpoint
+from src.model import MODELS, forward, load_checkpoint
 
 COLOURS = {0: (0.76, 0.60, 0.42), 1: (0.45, 0.45, 0.45),
            2: (0.93, 0.85, 0.57), 3: (0.72, 0.25, 0.25)}
@@ -53,17 +55,20 @@ def main():
     ap.add_argument("checkpoint")
     ap.add_argument("--split", default="min2")
     ap.add_argument("--no-normalize", action="store_true")
+    ap.add_argument("--model", default="fcn_resnet50", choices=list(MODELS))
+    ap.add_argument("--mode", default="resize", choices=["resize", "crop"],
+                    help="how the checkpoint was trained: resize predicts on a 512 copy, crop at native size")
     ap.add_argument("--out", default="docs/predictions.png")
     args = ap.parse_args()
 
-    model = load_checkpoint(args.checkpoint)
+    model = load_checkpoint(args.checkpoint, args.model)
     chosen = pick(list_pairs(DATA_ROOT, args.split))
     fig, axes = plt.subplots(len(chosen), 3, figsize=(12, 4 * len(chosen)), squeeze=False)
 
     for row, (img_path, lbl_path) in enumerate(chosen):
         img, mask = load_pair(img_path, lbl_path)
-        small = np.array(Image.fromarray(img).resize((SIZE, SIZE), Image.BILINEAR))
-        x = torch.from_numpy(small).float().unsqueeze(0).unsqueeze(0) / 255.0
+        net_in = img if args.mode == "crop" else np.array(Image.fromarray(img).resize((SIZE, SIZE), Image.BILINEAR))
+        x = torch.from_numpy(net_in).float().unsqueeze(0).unsqueeze(0) / 255.0
         with torch.no_grad():
             pred = forward(model, x, normalize=not args.no_normalize).argmax(1)[0].numpy()
         # back to the label's resolution; show prediction only where a label exists

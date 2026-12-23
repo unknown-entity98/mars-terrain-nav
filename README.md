@@ -64,6 +64,23 @@ Per-class IoU at epoch 3:
 
 ---
 
+## Experiments (next runs)
+
+Each run changes one thing from the one before, is chosen on validation, and is scored once on the gold test sets at native label resolution (so runs compare fairly; the first run above was scored at 512×512). Results land in `results/<name>.json` with per-class IoU, precision, recall, the confusion matrix, parameter count and inference time.
+
+| Run | What changes | Command |
+|-----|--------------|---------|
+| baseline | clean re-run of the first setup | `python scripts/train.py --name baseline` |
+| crops | random 512 crops at full resolution + flips/brightness | `... --name crops --mode crop --augment` |
+| longer | 20 epochs, cosine learning-rate decay | `... --name longer --mode crop --augment --epochs 20 --cosine` |
+| oversample | draw big-rock images more often | `... --name oversample --mode crop --augment --epochs 20 --cosine --oversample-rock` |
+| softer | gentler class weights + Dice loss | `... --name softer --mode crop --augment --epochs 20 --cosine --weights sqrt --dice` |
+| mobilenet | 11M-parameter model instead of 33M | `... --name mobilenet --mode crop --augment --epochs 20 --cosine --model deeplabv3_mobilenet` |
+
+Results go here as they come in, including the ones that don't help.
+
+---
+
 ## Sample data
 
 MSL Navcam images with their crowd-labelled terrain masks (brown = soil, grey = bedrock, yellow = sand, dark red = big rock, black = unlabelled):
@@ -104,11 +121,13 @@ Severe imbalance on big rock — addressed with median-frequency class weighting
 ```
 src/
   data.py       list_pairs(), load_pair(), CLASSES, UNLABELED, DATA_ROOT
-  dataset.py    MarsDataset (PyTorch Dataset, resizes to 512×512)
-  metrics.py    confusion matrix, per-class IoU, mean IoU, pixel accuracy
-  model.py      FCN-ResNet50 with 4-class head; forward() handles grayscale input
+  dataset.py    MarsDataset: resize / random crop / full-resolution modes, flips, brightness
+  index.py      cached scan of which classes each mask contains (cache/)
+  losses.py     Dice loss
+  metrics.py    confusion matrix, per-class IoU, precision, recall, mean IoU, pixel accuracy
+  model.py      FCN-ResNet50 or DeepLabV3-MobileNetV3 with a 4-class head
 scripts/
-  train.py           training loop: validation split, epoch chosen on val, test scored once
+  train.py           training with experiment flags (see Experiments); val picks the epoch, test scored once
   floor_baseline.py  "predict bedrock everywhere" floor on the gold test sets
   predict_figure.py  image | label | prediction figure from a checkpoint
   visualise_pairs.py plot 5 image/mask pairs that contain at least two classes
@@ -116,6 +135,7 @@ tests/
   test_data.py     loader tests (skip when the dataset is absent)
   test_metrics.py  IoU on hand-worked examples (no data needed)
   test_model.py    model output shapes (no data needed)
+  test_dataset.py  dataset modes, crops, flips, Dice loss on synthetic data
 results/           JSON written by train.py
 devlog/         short daily notes — what ran, the number, what broke
 checkpoints/    saved model weights (not committed — large files)
@@ -135,7 +155,7 @@ pytest tests/                         # data tests skip if the dataset isn't the
 python scripts/visualise_pairs.py     # sanity check: 5 image/mask pairs
 python scripts/floor_baseline.py      # the floor: predict bedrock everywhere
 python scripts/train.py               # train; picks the epoch on val, writes results/
-python scripts/predict_figure.py checkpoints/epoch03.pt   # prediction figure
+python scripts/predict_figure.py checkpoints/baseline/epoch03.pt   # prediction figure
 ```
 
 ---

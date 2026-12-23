@@ -8,3 +8,5 @@ data/*
 checkpoints/
 *.pt
 *.pth
+cache/
+results/*.pt

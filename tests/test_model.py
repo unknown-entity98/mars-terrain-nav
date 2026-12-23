@@ -1,30 +1,27 @@
-"""Model smoke tests: builds the network and checks shapes. No dataset needed.
-
-The first run downloads torchvision's pretrained weights (about 135 MB).
-"""
+"""Model shape tests with random weights (no download, no dataset)."""
 import pytest
 
 torch = pytest.importorskip("torch")
-from src.model import NUM_CLASSES, build_model, forward  # noqa: E402
+from src.model import MODELS, NUM_CLASSES, build_model, count_parameters, forward  # noqa: E402
 
 
-@pytest.fixture(scope="module")
-def model():
-    try:
-        return build_model().eval()
-    except Exception as exc:  # no network: skip rather than fail
-        pytest.skip(f"couldn't load pretrained weights: {exc}")
-
-
-def test_forward_shape(model):
+@pytest.mark.parametrize("name", list(MODELS))
+def test_forward_shape(name):
+    model = build_model(name, pretrained=False).eval()
     with torch.no_grad():
-        out = forward(model, torch.rand(2, 1, 64, 64))
-    assert out.shape == (2, NUM_CLASSES, 64, 64)
+        out = forward(model, torch.rand(1, 1, 64, 64))
+    assert out.shape == (1, NUM_CLASSES, 64, 64)
+    assert model.aux_classifier is None
 
 
-def test_normalize_changes_input(model):
+def test_mobilenet_is_smaller():
+    big = count_parameters(build_model("fcn_resnet50", pretrained=False))
+    small = count_parameters(build_model("deeplabv3_mobilenet", pretrained=False))
+    assert small < big / 2
+
+
+def test_normalize_changes_output():
+    model = build_model("fcn_resnet50", pretrained=False).eval()
     x = torch.rand(1, 1, 64, 64)
     with torch.no_grad():
-        a = forward(model, x, normalize=True)
-        b = forward(model, x, normalize=False)
-    assert not torch.allclose(a, b)
+        assert not torch.allclose(forward(model, x, normalize=True), forward(model, x, normalize=False))
