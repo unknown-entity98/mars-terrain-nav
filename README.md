@@ -79,6 +79,17 @@ Each run changes one thing from the one before, is chosen on validation, and is 
 
 Results go here as they come in, including the ones that don't help.
 
+### Accuracy against cost
+
+`scripts/benchmark.py` takes a trained checkpoint and, for each input size, scores it on a gold test set and times it on this machine's CPU, one image at a time. With `--onnx` it also scores an ONNX fp32 export and an 8-bit (int8) version calibrated on training images. It prints ready-to-paste README rows and writes `results/benchmark_<name>.json`.
+
+```bash
+python scripts/benchmark.py checkpoints/baseline/epoch03.pt --name baseline --sizes 512 256 --onnx
+python scripts/benchmark.py checkpoints/mobilenet/epoch12.pt --model deeplabv3_mobilenet --name mobilenet --sizes 512 256 --onnx
+```
+
+CPU timings are a stand-in for a small onboard computer, not a measurement on one.
+
 ---
 
 ## Sample data
@@ -130,6 +141,7 @@ scripts/
   train.py           training with experiment flags (see Experiments); val picks the epoch, test scored once
   floor_baseline.py  "predict bedrock everywhere" floor on the gold test sets
   predict_figure.py  image | label | prediction figure from a checkpoint
+  benchmark.py       accuracy, size and CPU speed of a checkpoint, incl. ONNX int8
   visualise_pairs.py plot 5 image/mask pairs that contain at least two classes
 tests/
   test_data.py     loader tests (skip when the dataset is absent)
