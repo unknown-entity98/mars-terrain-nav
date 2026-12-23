@@ -100,7 +100,7 @@ python scripts/train_yolo_rocks.py     # yolo11n-seg, 1024 px
 python scripts/eval_fused.py checkpoints/baseline/epoch03.pt runs/yolo_rocks/big_rock/weights/best.pt
 ```
 
-`eval_fused.py` scores the terrain model alone, with big rock taken only from YOLO, and with either model's big rock. Ultralytics code and the models it trains are AGPL-3.0 (per Ultralytics' licence page); the rest of this repo is MIT.
+`eval_fused.py` scores the terrain model alone, with big rock taken only from YOLO, and with either model's big rock. For each it prints per-class IoU, precision and recall and the confusion matrix, and saves them to `results/fused_<split>.json` and a side-by-side confusion figure. Ultralytics code and the models it trains are AGPL-3.0 (per Ultralytics' licence page); the rest of this repo is MIT.
 
 ---
 
