@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader
 
 from src.data import CLASSES, DATA_ROOT, UNLABELED, list_pairs
 from src.dataset import MarsDataset
-from src.metrics import confusion, iou_per_class, mean_iou
+from src.metrics import confusion, iou_per_class, mean_iou, precision_recall
 from src.model import NUM_CLASSES, build_model, forward
 
 # --- config ---
@@ -61,12 +61,17 @@ def evaluate(model, loader) -> np.ndarray:
 
 def report(name, cm):
     ious = iou_per_class(cm)
+    precision, recall = precision_recall(cm)
     print(f"{name}: mIoU {mean_iou(cm):.3f}")
+    print(f"  {'class':>10}   IoU    prec   recall   labelled px")
     for c, label in CLASSES.items():
-        print(f"  {label:>10}: {ious[c]:.3f}   ({cm[c].sum():,} labelled px)")
+        print(f"  {label:>10}: {ious[c]:.3f}  {precision[c]:.3f}  {recall[c]:.3f}   {cm[c].sum():,}")
     return {"miou": mean_iou(cm),
             "iou": {CLASSES[c]: float(ious[c]) for c in CLASSES},
-            "labelled_pixels": {CLASSES[c]: int(cm[c].sum()) for c in CLASSES}}
+            "precision": {CLASSES[c]: float(precision[c]) for c in CLASSES},
+            "recall": {CLASSES[c]: float(recall[c]) for c in CLASSES},
+            "labelled_pixels": {CLASSES[c]: int(cm[c].sum()) for c in CLASSES},
+            "confusion": cm.tolist()}  # rows = true class, cols = predicted
 
 
 def loader(pairs, shuffle):

@@ -42,3 +42,18 @@ def test_absent_class_is_nan_not_zero():
 def test_out_of_range_prediction_raises():
     with pytest.raises(ValueError):
         confusion(np.array([5]), np.array([0]), 4)
+
+
+def test_precision_recall_hand_example():
+    from src.metrics import precision_recall
+    target = np.array([0, 0, 1, 1])
+    pred = np.array([0, 1, 1, 1])
+    p, r = precision_recall(confusion(pred, target, 2))
+    assert p == pytest.approx([1.0, 2 / 3])
+    assert r == pytest.approx([0.5, 1.0])
+
+
+def test_precision_nan_when_class_never_predicted():
+    from src.metrics import precision_recall
+    p, r = precision_recall(confusion(np.array([0, 0]), np.array([0, 1]), 2))
+    assert np.isnan(p[1]) and r[1] == pytest.approx(0.0)

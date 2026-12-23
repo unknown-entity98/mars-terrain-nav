@@ -45,3 +45,15 @@ def mean_iou(cm: np.ndarray) -> float:
 def pixel_accuracy(cm: np.ndarray) -> float:
     cm = np.asarray(cm, dtype=np.float64)
     return float(np.trace(cm) / cm.sum()) if cm.sum() else float("nan")
+
+
+def precision_recall(cm: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per class: precision = TP / (TP + FP), recall = TP / (TP + FN); NaN where undefined."""
+    cm = np.asarray(cm, dtype=np.float64)
+    tp = np.diag(cm)
+    predicted = cm.sum(axis=0)  # column sums: everything predicted as c
+    actual = cm.sum(axis=1)     # row sums: everything truly c
+    with np.errstate(invalid="ignore", divide="ignore"):
+        precision = np.where(predicted > 0, tp / predicted, np.nan)
+        recall = np.where(actual > 0, tp / actual, np.nan)
+    return precision, recall
