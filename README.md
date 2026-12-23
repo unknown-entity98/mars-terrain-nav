@@ -90,6 +90,18 @@ python scripts/benchmark.py checkpoints/mobilenet/epoch12.pt --model deeplabv3_m
 
 CPU timings are a stand-in for a small onboard computer, not a measurement on one.
 
+### Big rocks with YOLO (optional)
+
+Big rocks are rare blobs, so a small instance-segmentation model (YOLO) is tried for them alone and merged into the terrain map.
+
+```bash
+python scripts/make_yolo_rocks.py      # big-rock outlines from the same train/val split
+python scripts/train_yolo_rocks.py     # yolo11n-seg, 1024 px
+python scripts/eval_fused.py checkpoints/baseline/epoch03.pt runs/yolo_rocks/big_rock/weights/best.pt
+```
+
+`eval_fused.py` scores the terrain model alone, with big rock taken only from YOLO, and with either model's big rock. Ultralytics code and the models it trains are AGPL-3.0 (per Ultralytics' licence page); the rest of this repo is MIT.
+
 ---
 
 ## Sample data
@@ -135,6 +147,7 @@ src/
   dataset.py    MarsDataset: resize / random crop / full-resolution modes, flips, brightness
   index.py      cached scan of which classes each mask contains (cache/)
   losses.py     Dice loss
+  rocks.py      big-rock outlines for YOLO, and merging YOLO rocks into the terrain map
   metrics.py    confusion matrix, per-class IoU, precision, recall, mean IoU, pixel accuracy
   model.py      FCN-ResNet50 or DeepLabV3-MobileNetV3 with a 4-class head
 scripts/
@@ -142,6 +155,7 @@ scripts/
   floor_baseline.py  "predict bedrock everywhere" floor on the gold test sets
   predict_figure.py  image | label | prediction figure from a checkpoint
   benchmark.py       accuracy, size and CPU speed of a checkpoint, incl. ONNX int8
+  make_yolo_rocks.py / train_yolo_rocks.py / eval_fused.py   YOLO big-rock model and fusion
   visualise_pairs.py plot 5 image/mask pairs that contain at least two classes
 tests/
   test_data.py     loader tests (skip when the dataset is absent)
